@@ -74,7 +74,7 @@ function New-PetInstalledLauncher {
 function Get-PetPublicFiles {
     param([Parameter(Mandatory)][string]$ProjectRoot)
     $files=@(Get-PetRuntimeFiles -ProjectRoot $ProjectRoot)+@(
-        'AGENTS.md','.gitignore','.github/workflows/build.yml','docs/releasing.md','docs/preview.png','docs/frog-preview.gif',
+        'AGENTS.md','.gitignore','.github/workflows/build.yml','docs/releasing.md','docs/preview.png','docs/frog-preview.gif','docs/frog-sprint.gif',
         'tools/ReleaseSupport.psm1','tools/InstalledLauncher.cs','tools/installer.nsi',
         'tools/build-installer.ps1','tools/bootstrap-nsis.ps1','tools/export-public.ps1','tools/publish-release.ps1'
     )

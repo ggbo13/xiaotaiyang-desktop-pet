@@ -34,16 +34,18 @@ namespace SunFrog
         {
             State = layout;
             sorted = target;
-            // 同一列按纵向依次访问，下一列反向，稀疏区域也沿直角路线转弯。
+            // 沿网格的反对角线交替折返，规则网格也能从一个图标斜走到下一个。
             var order = new List<Tile>();
             foreach (var monitor in layout.Tiles.GroupBy(t => layout.Monitor(t.Position)).OrderBy(g => g.Key))
             {
-                var columns = monitor.GroupBy(t => (int)Math.Round((t.Position.X - layout.Areas[monitor.Key].Left)
-                    / layout.Step.X, MidpointRounding.AwayFromZero)).OrderBy(g => g.Key);
+                Rect area = layout.Areas[monitor.Key];
+                var stripes = monitor.GroupBy(t => Math.Floor((t.Position.X - area.Left) / layout.Step.X)
+                    + Math.Floor((t.Position.Y - area.Top) / layout.Step.Y)).OrderBy(g => g.Key);
                 bool down = true;
-                foreach (var col in columns)
+                foreach (var stripe in stripes)
                 {
-                    order.AddRange(col.OrderBy(t => down ? t.Position.Y : -t.Position.Y));
+                    order.AddRange(stripe.OrderBy(t => down ? t.Position.Y : -t.Position.Y)
+                        .ThenBy(t => down ? -t.Position.X : t.Position.X));
                     down = !down;
                 }
             }
@@ -66,17 +68,19 @@ namespace SunFrog
             var area = State.Areas[Screen];
             var goal = Center(route[Eaten].Position);
             double distance = Math.Min(area.Width * .36, unit * 300);
-            Head = new Point(goal.X < area.Width / 2 ? goal.X + distance : goal.X - distance, goal.Y);
+            double rise = Math.Min(distance * .52, area.Height * .32);
+            Head = new Point(goal.X < area.Width / 2 ? goal.X + distance : goal.X - distance,
+                goal.Y < area.Height / 2 ? goal.Y + rise : goal.Y - rise);
             trail.Clear();
             trail.Add(Head);
         }
 
         public void Advance(double elapsed)
         {
-            if (Paused || Done) return;
+            if (Paused || Done || elapsed <= 0) return;
             double dt = Math.Min(.06, elapsed) * Speed;
             Seconds += dt;
-            if (ShowingGrid) { reveal += dt / 1.25; return; }
+            if (ShowingGrid) { reveal += dt / .84; return; }
             if (chew > 0)
             {
                 chew -= dt;
@@ -88,17 +92,16 @@ namespace SunFrog
             }
             var goal = Center(route[Eaten].Position);
             Vector delta = goal - Head;
-            if (Math.Abs(delta.X) > .01) delta.Y = 0;
-            if (Math.Abs(delta.X) > .01) look = Math.Sign(delta.X);
-            else look *= .79;
-            double amount = dt * 410 * unit;
+            // 以路径长度限速，斜向与水平移动的速度一致，到达目标时停在中心。
+            look = delta.X / Math.Max(.01, delta.Length);
+            double amount = dt * 820 * unit;
             if (delta.Length > amount) delta *= amount / delta.Length;
             Head += delta;
-            // 只保留折点，按走过的路程取样，尾巴在拐角处不会切斜线。
-            if (trail.Count > 1 && Vector.CrossProduct(trail[0] - trail[1], delta) == 0
+            // 忽略浮点舍入带来的微小叉积，长斜线也只保留端点。
+            if (trail.Count > 1 && Math.Abs(Vector.CrossProduct(trail[0] - trail[1], delta)) < .00001
                 && Vector.Multiply(trail[0] - trail[1], delta) >= 0) trail[0] = Head;
             else trail.Insert(0, Head);
-            if ((goal - Head).Length < .01) chew = .185;
+            if ((goal - Head).Length < .01) chew = .095;
         }
 
         public Point[] Tail()
@@ -176,7 +179,7 @@ namespace SunFrog
                 if (screens[i] == Screen) DrawIcon(d, i, Center(route[i].Position), 1);
             Point goal = ShowingGrid ? Head : Center(route[Eaten].Position);
             double distance = (goal - Head).Length / unit;
-            double bite = chew > 0 ? Math.Min(1, chew / .14) : Math.Max(0, 1 - distance / 65);
+            double bite = chew > 0 ? Math.Min(1, chew / .075) : Math.Max(0, 1 - distance / 65);
             Point[] tail = Tail();
             for (int i = tail.Length - 1; i >= 0; --i)
                 Art.Pearl(d, tail[i], unit * (14.3 + Math.Sin(Seconds * 6 - i * .6) * .45), route[i], i);

@@ -67,19 +67,68 @@ foreach ($layout in @($a,$dual)) {
     Assert ($r.Eaten -eq 0 -and $r.Seconds -eq 0) '暂停没有冻结时间'
     $r.Paused = $false
     $seen = 0
+    $diagonal = 0
     for ($i=0; $i -lt 3000 -and -not $r.Done; $i++) {
         $old = $r.Head
         $screen = $r.Screen
         $r.Advance(.016)
-        if ($screen -eq $r.Screen) { Assert ($r.Head.X -eq $old.X -or $r.Head.Y -eq $old.Y) '移动没有沿直角转向' }
+        if ($screen -eq $r.Screen -and $seen -gt 0 -and $r.Head.X -ne $old.X -and $r.Head.Y -ne $old.Y) { $diagonal++ }
         if ($r.Eaten -gt $seen) {
             $seen++
             Assert ($r.Eaten -eq $seen -and $r.Tail().Length -eq $seen) '每吃一个应增长一节'
         }
     }
     Assert ($r.Done -and $seen -eq 12 -and $r.ShowingGrid) '动画没有完整收尾'
+    Assert ($diagonal -gt 5) '图标之间没有斜行'
+    if ($layout -eq $a) { Assert ($r.Seconds -lt 7.5) '默认试吃速度过慢' }
 }
-Write-Output 'PASS: 双屏、折返、暂停、逐节增长与终点'
+Write-Output 'PASS: 双屏、斜向折返、默认速度、暂停、逐节增长与终点'
+
+# 规则网格上的斜行必须发生在吃完首个图标之后，排除仅入场斜走的假阳性。
+$grid = [SunFrog.Layout]::new()
+$grid.Step = [SunFrog.Pixel]::new(95,107)
+$grid.Areas = @([Windows.Rect]::new(0,0,1920,1020))
+$grid.Tiles = @(foreach ($i in 0..42) {
+    $tile = [SunFrog.Tile]::new()
+    $tile.Name = $tile.Key = "sample-$i"
+    $tile.Kind = 'Test'
+    $tile.Position = [SunFrog.Pixel]::new((27+95*[Math]::Floor($i/9)),(2+107*($i%9)))
+    $tile
+})
+$duration = 21
+foreach ($speed in 1,2,4) {
+    $sim = [SunFrog.Run]::new($grid,$grid.Sorted($false))
+    $sim.Speed = $speed
+    $diagonal = 0
+    $targets = @{}
+    for ($i=0; $i -lt 1000 -and !$sim.Done; $i++) {
+        $prev = $sim.Head
+        $count = $sim.Eaten
+        $sim.Advance(.016)
+        if ($count -gt 0 -and $sim.Head.X -ne $prev.X -and $sim.Head.Y -ne $prev.Y) { $diagonal++ }
+        if ($count -ne $sim.Eaten) {
+            $targets[$sim.Head.ToString()] = $true
+            Assert ($sim.Tail().Length -eq $count+1) '斜行时尾巴增长错误'
+        }
+    }
+    Assert ($sim.Done -and $targets.Count -eq 43 -and $diagonal -gt 30) '网格斜行漏吃或重复'
+    Assert ($i*.016 -lt $duration*.7) '倍速没有明显提速'
+    $duration = $i*.016
+    Write-Output "PASS: 43 个图标，$speed 倍速，$duration 秒"
+}
+
+$focus = [SunFrog.FocusClock]::new()
+$focus.Start(1,$false)
+Assert ($focus.Remaining(1) -eq 1500) '专注默认时长错误'
+$focus.Toggle(31)
+Assert ($focus.Paused -and $focus.Remaining(2000) -eq 1470 -and !$focus.FinishIfDue(2000)) '暂停时计时提前结束'
+$focus.Toggle(2000)
+Assert (!$focus.FinishIfDue(3469) -and $focus.FinishIfDue(3470) -and !$focus.FinishIfDue(3471)) '计时结束提醒应只触发一次'
+$focus.Start(5000,$true)
+Assert ($focus.Resting -and $focus.Remaining(5000) -eq 300) '休息默认时长错误'
+$focus.Stop()
+Assert (!$focus.Active -and !$focus.FinishIfDue(5500)) '结束计时后仍弹出提醒'
+Write-Output 'PASS: 专注、休息、暂停后恢复、手动结束与到点提醒'
 
 $app = [Windows.Application]::new()
 $app.ShutdownMode = [Windows.ShutdownMode]::OnExplicitShutdown
@@ -87,6 +136,38 @@ $pet = [SunFrog.Companion]::new($temp,$null)
 $pet.Show()
 try {
     $panel = $pet.Content.Children[0].Child
+    $companion = $pet.Content.Children[2]
+    $switch = $panel.Children[0].Children[1]
+    Click $switch
+    $buddy = $panel.Children[5]
+    Assert ($buddy.IsVisible -and !$panel.Children[2].IsVisible) '陪伴入口没有切换'
+    Click $buddy.Children[3].Children[0]
+    Assert ($buddy.Children[2].Text -match '25:00') '专注未开始'
+    Click $buddy.Children[3].Children[0]
+    Click $buddy.Children[4]
+    Assert ($pet.Content.Children[1].IsVisible -and $pet.Content.Children[1].Child.Text -match '暂停') '收起面板后计时状态未显示'
+    function Interaction($name) {
+        $item = $companion.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.MenuItem] -and $_.Header -eq $name }
+        $item.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+    }
+    Interaction '专注与休息…'
+    Click $buddy.Children[3].Children[1]
+    Assert ($buddy.Children[2].Text -eq '专注计时') '计时停止后面板未恢复'
+    Click $buddy.Children[0].Children[1]
+    Pump 140
+    Assert ($companion.Feeding -and $companion.ReactionAge -lt 2.42 -and !$buddy.IsVisible) '喂食动画未触发'
+    Interaction '摸摸'
+    Assert (!$companion.Feeding) '摸摸没有中断喂食'
+    Interaction '打个盹'
+    Assert ($companion.Sleeping -and !$companion.Walking) '未进入休息状态'
+    Interaction '自由散步'
+    Pump 270
+    $area = [Windows.SystemParameters]::WorkArea
+    Assert ($companion.Walking -and !$companion.Sleeping) '散步没有唤醒小蛙'
+    Assert ($pet.Left -ge $area.Left-1 -and $pet.Top -ge $area.Top-1 -and $pet.Left+$pet.Width -le $area.Right+1 -and $pet.Top+$pet.Height -le $area.Bottom+1) '散步超出工作区'
+    Interaction '整理桌面…'
+    Assert (!$companion.Walking -and $panel.IsVisible -and !$buddy.IsVisible) '打开整理面板未停止散步'
+    Write-Output 'PASS: 陪伴页、计时气泡、喂食、摸摸、打盹、散步与快捷菜单'
     Click $panel.Children[2].Children[1]
     Assert ($panel.Children[2].Children[1].Content -match '✓') '排序切换失效'
     Click $panel.Children[4].Children[0]

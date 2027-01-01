@@ -48,7 +48,7 @@ namespace SunFrog
 
         const string Cocoa = "503728", Cream = "FFF8D9", Lemon = "FFDC58", Jade = "49CC99", Pine = "205D50";
 
-        public static void Frog(DrawingContext d, Point center, double size, double time, double bite, double look, bool moving)
+        public static void Frog(DrawingContext d, Point center, double size, double time, double bite, double look, bool moving, bool asleep = false)
         {
             double hop = moving ? Math.Abs(Math.Sin(time * 9)) * 5 : 0;
             double breath = Math.Sin(time * 3.5) * 1.7;
@@ -92,10 +92,10 @@ namespace SunFrog
                 double x = 27 * side;
                 Dot(d, x * 1.21, 1, 8, 4.3, "FF9376");
                 Dot(d, x * 1.27 - 1, 0, 2, 1.1, "FFD5A5");
-                if (time % 3.8 > 3.65 || bite > .84)
+                if (asleep || time % 3.8 > 3.65 || bite > .84)
                 {
                     d.PushTransform(new TranslateTransform(x, -20));
-                    Path(d, "M-7 0 Q0 -8 7 0", null, Cocoa, 3.8);
+                    Path(d, asleep ? "M-7 0 Q0 6 7 0" : "M-7 0 Q0 -8 7 0", null, Cocoa, 3.8);
                     d.Pop();
                 }
                 else
@@ -144,16 +144,70 @@ namespace SunFrog
             Path(d, "M0 -11 Q1 -1 9 0 Q1 1 0 11 Q-1 1 -9 0 Q-1 -1 0 -11Z", "FFF5A9", "FFBB42", 1.3);
             d.Pop(); d.Pop();
         }
+
+        public static void React(DrawingContext d, double age, bool feeding)
+        {
+            if (feeding && age < .82)
+            {
+                double f = age / .82;
+                d.PushTransform(new TranslateTransform(48 * (1 - f), 4 - 50 * Math.Sin(f * Math.PI)));
+                double size = Math.Min(1, (1 - f) * 4);
+                d.PushTransform(new ScaleTransform(size, size));
+                Path(d, "M0 13 C-22 -2 -12 -16 0 -10 C14 -16 19 0 0 13Z", "FF616B", Cocoa, 2);
+                Path(d, "M-10 -10 L-3 -11 L0 -17 L4 -11 L10 -10 L0 -6Z", Jade, Pine, 1.5);
+                Dot(d, -5, -2, 1.4, 2, Cream);
+                Dot(d, 4, -3, 1.4, 2, Cream);
+                Dot(d, 0, 4, 1.4, 2, Cream);
+                d.Pop(); d.Pop();
+                return;
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                double t = (age - (feeding ? .82 : 0) - i * .2) / 1.2;
+                if (t < 0 || t > 1) continue;
+                d.PushOpacity(1 - t * t);
+                d.PushTransform(new TranslateTransform((i == 1 ? -1 : 1) * (34 + t * 18), -20 - t * 44));
+                Path(d, "M0 8 C-19 -3 -6 -13 0 -6 C6 -13 19 -3 0 8Z", "FF7084", "FFF5DE", 1.6);
+                d.Pop(); d.Pop();
+            }
+        }
     }
 
     public sealed class Mascot : FrameworkElement
     {
         public double Seconds;
         public double Excited;
+        public bool Sleeping, Walking, Feeding;
+        public double Direction, ReactionAge = 10;
         protected override void OnRender(DrawingContext d)
         {
-            Art.Frog(d, new Point(ActualWidth / 2, ActualHeight / 2), Math.Min(ActualWidth, ActualHeight) * .94,
-                Seconds, Excited, Math.Sin(Seconds * .9) * .52, false);
+            double size = Math.Min(ActualWidth, ActualHeight) * .94;
+            bool reacting = ReactionAge < (Feeding ? 2.42 : 1.6);
+            double bite = reacting ? (Feeding && ReactionAge < .5 ? .2 : .93) : Excited;
+            double look = Walking ? Direction : Math.Sin(Seconds * .9) * .52;
+            if (Sleeping)
+            {
+                d.PushTransform(new ScaleTransform(1, .85, ActualWidth / 2, ActualHeight));
+                Art.Frog(d, new Point(ActualWidth / 2, ActualHeight / 2), size, Seconds * .45, 0, -.4, false, true);
+                d.Pop();
+                for (int i = 0; i < 2; i++)
+                {
+                    double t = (Seconds * .48 + i * .5) % 1;
+                    d.PushOpacity(Math.Sin(t * Math.PI));
+                    d.PushTransform(new TranslateTransform(ActualWidth - 28 + t * 18, 37 - t * 30));
+                    d.DrawText(new FormattedText("Z", System.Globalization.CultureInfo.InvariantCulture,
+                        FlowDirection.LeftToRight, new Typeface("Arial Black"), 12 + t * 5, Art.Ink("42977D"), 1.25), new Point(-6,-9));
+                    d.Pop(); d.Pop();
+                }
+                return;
+            }
+            Art.Frog(d, new Point(ActualWidth / 2, ActualHeight / 2), size, Seconds, bite, look, Walking || reacting);
+            if (reacting)
+            {
+                d.PushTransform(new TranslateTransform(ActualWidth / 2, ActualHeight / 2));
+                Art.React(d, ReactionAge, Feeding);
+                d.Pop();
+            }
         }
     }
 }

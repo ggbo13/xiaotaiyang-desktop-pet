@@ -153,6 +153,41 @@ namespace SunFrog
         }
     }
 
+    // 按实际经过的时间计算剩余秒数，窗口收起、整理图标时也继续计时。
+    public sealed class FocusClock
+    {
+        public bool Paused { get; private set; }
+        public bool Active { get; private set; }
+        public bool Resting { get; private set; }
+        double deadline, saved;
+
+        public void Start(double now, bool rest)
+        {
+            Resting = rest;
+            Paused = false;
+            Active = true;
+            deadline = now + (rest ? 300 : 1500);
+        }
+        public int Remaining(double now)
+        {
+            return Active ? (int)Math.Ceiling(Math.Max(0, Paused ? saved : deadline - now)) : 0;
+        }
+        public void Toggle(double now)
+        {
+            if (!Active) return;
+            if (Paused) deadline = now + saved;
+            else saved = Math.Max(0, deadline - now);
+            Paused = !Paused;
+        }
+        public void Stop() { Active = Paused = false; }
+        public bool FinishIfDue(double now)
+        {
+            if (!Active || Paused || now < deadline) return false;
+            Stop();
+            return true;
+        }
+    }
+
     public sealed class Companion : Window
     {
         readonly DispatcherTimer clock = new DispatcherTimer();
@@ -167,6 +202,19 @@ namespace SunFrog
         Stage stage;
         Point dragStart;
         bool dragged;
+        readonly FocusClock focus = new FocusClock();
+        readonly TextBlock bubbleText = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
+        readonly TextBlock timerText = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold };
+        readonly StackPanel buddy = new StackPanel();
+        readonly Random random = new Random();
+        Border bubble;
+        Button switchPage, nap, stroll, focusButton, breakButton;
+        MenuItem sleepMenu, walkMenu;
+        string message, timerNotice;
+        double messageUntil, reactionStart = -10, lastStep, nextTurn;
+        Vector velocity;
+        Rect bounds;
+        double Now { get { return elapsed.Elapsed.TotalSeconds; } }
 
         public Companion(string dataFolder, EventWaitHandle signal)
         {
@@ -191,6 +239,11 @@ namespace SunFrog
             close.Padding = new Thickness(0);
             DockPanel.SetDock(close, Dock.Right);
             header.Children.Add(close);
+            switchPage = Ui.Action("陪伴  ›", (s,e) => Page(!buddy.IsVisible));
+            switchPage.Height = 30;
+            switchPage.Margin = new Thickness(0,0,8,0);
+            DockPanel.SetDock(switchPage, Dock.Right);
+            header.Children.Add(switchPage);
             header.Children.Add(new TextBlock { Text = "奶油蛙", FontSize = 21, FontWeight = FontWeights.Bold });
             panel.Children.Add(header);
             status = new TextBlock { Text = "吃完图标，按你选的顺序排好。\n只调整位置，文件都在原处。", FontSize = 13,
@@ -215,36 +268,44 @@ namespace SunFrog
             frog.Width = frog.Height = 124;
             frog.VerticalAlignment = VerticalAlignment.Bottom;
             frog.Cursor = Cursors.Hand;
-            frog.ToolTip = "单击展开或收起，按住拖动，右键退出";
+            frog.ToolTip = "单击展开或收起，按住拖动，右键互动";
             frog.MouseLeftButtonDown += (s, e) => { dragged = false; dragStart = PointToScreen(e.GetPosition(this)); frog.CaptureMouse(); };
             frog.MouseMove += (s, e) => {
                 if (!frog.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed) return;
                 if ((PointToScreen(e.GetPosition(this)) - dragStart).Length < 5) return;
                 dragged = true;
+                Walk(false);
                 frog.ReleaseMouseCapture();
                 if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove();
                 KeepVisible();
             };
             frog.MouseLeftButtonUp += (s, e) => {
                 frog.ReleaseMouseCapture();
-                if (!dragged) card.Visibility = card.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+                if (!dragged)
+                {
+                    if (frog.Sleeping) Sleep(false);
+                    Expand(!card.IsVisible);
+                }
             };
             var exit = new MenuItem { Header = "退出奶油蛙" };
             exit.Click += (s, e) => Close();
             frog.ContextMenu = new ContextMenu();
+            BuildBuddy(panel, root);
             frog.ContextMenu.Items.Add(exit);
             root.Children.Add(frog);
             Content = root;
-            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) card.Visibility = Visibility.Collapsed; };
+            PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) Expand(false); };
             clock.Interval = TimeSpan.FromMilliseconds(65);
             clock.Tick += (s, e) => {
                 if (wake != null && wake.WaitOne(0))
                 {
                     if (stage != null) stage.Activate();
-                    else { card.Visibility = Visibility.Visible; KeepVisible(); Activate(); }
+                    else { Expand(true); KeepVisible(); Activate(); }
                 }
                 if (!IsVisible) return;
-                frog.Seconds = elapsed.Elapsed.TotalSeconds;
+                frog.Seconds = Now;
+                frog.ReactionAge = Now - reactionStart;
+                UpdateBuddy();
                 frog.Excited = frog.IsMouseOver ? .5 : 0;
                 frog.InvalidateVisual();
             };
@@ -252,7 +313,180 @@ namespace SunFrog
             Closed += (s, e) => { clock.Stop(); if (stage != null) stage.Close(); };
         }
 
-        void KeepVisible()
+        void BuildBuddy(StackPanel panel, Grid root)
+        {
+            buddy.Visibility = Visibility.Collapsed;
+            buddy.Margin = new Thickness(0,14,0,0);
+            buddy.Children.Add(Pair(Ui.Action("摸摸", (s,e) => React(false)), Ui.Action("喂草莓", (s,e) => React(true))));
+            nap = Ui.Action("打个盹", (s,e) => Sleep(!frog.Sleeping));
+            stroll = Ui.Action("自由散步", (s,e) => Walk(!frog.Walking));
+            var activity = Pair(nap, stroll);
+            activity.Margin = new Thickness(0,8,0,14);
+            buddy.Children.Add(activity);
+            timerText.Margin = new Thickness(1, 0, 0, 8);
+            timerText.Text = "专注计时";
+            buddy.Children.Add(timerText);
+            focusButton = Ui.Action("专注 25 分钟", (s,e) => {
+                messageUntil = 0;
+                if (focus.Active) focus.Toggle(Now);
+                else focus.Start(Now, false);
+                UpdateBuddy();
+            }, true);
+            breakButton = Ui.Action("休息 5 分钟", (s,e) => {
+                messageUntil = 0;
+                if (focus.Active) focus.Stop();
+                else focus.Start(Now, true);
+                UpdateBuddy();
+            });
+            buddy.Children.Add(Pair(focusButton, breakButton));
+            var fold = Ui.Action("收起面板", (s,e) => Expand(false));
+            fold.Background = Art.Ink(Ui.Paper);
+            fold.Margin = new Thickness(0,4,0,0);
+            buddy.Children.Add(fold);
+            panel.Children.Add(buddy);
+            bubble = Ui.PaperBox(bubbleText);
+            bubble.HorizontalAlignment = HorizontalAlignment.Center;
+            bubble.VerticalAlignment = VerticalAlignment.Bottom;
+            bubble.Padding = new Thickness(15,7,15,7);
+            bubble.Margin = new Thickness(0,0,0,131);
+            bubble.Visibility = Visibility.Collapsed;
+            root.Children.Add(bubble);
+            Menu("摸摸", () => React(false));
+            Menu("喂草莓", () => React(true));
+            sleepMenu = Menu("打个盹", () => Sleep(!frog.Sleeping));
+            walkMenu = Menu("自由散步", () => Walk(!frog.Walking));
+            frog.ContextMenu.Items.Add(new Separator());
+            Menu("专注与休息…", () => Page(true));
+            Menu("整理桌面…", () => Page(false));
+            var pin = Menu("保持置顶", () => Topmost = !Topmost);
+            pin.IsCheckable = pin.IsChecked = true;
+            frog.ContextMenu.Items.Add(new Separator());
+        }
+
+        MenuItem Menu(string title, Action action)
+        {
+            var item = new MenuItem { Header = title };
+            item.Click += (s,e) => action();
+            frog.ContextMenu.Items.Add(item);
+            return item;
+        }
+
+        void Page(bool showBuddy)
+        {
+            var panel = (StackPanel)card.Child;
+            for (int i = 1; i < panel.Children.Count; i++)
+            {
+                var child = panel.Children[i];
+                bool visible = child == buddy ? showBuddy : !showBuddy;
+                child.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            }
+            switchPage.Content = showBuddy ? "‹  整理" : "陪伴  ›";
+            Expand(true);
+        }
+
+        void Expand(bool open)
+        {
+            if (open)
+            {
+                Walk(false);
+                if (message != timerNotice) messageUntil = 0;
+            }
+            card.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            UpdateBuddy();
+        }
+
+        void Say(string text, double seconds)
+        {
+            message = text;
+            messageUntil = Now + seconds;
+        }
+
+        void React(bool feed)
+        {
+            Sleep(false);
+            frog.Feeding = feed;
+            reactionStart = Now;
+            Say(feed ? "草莓好甜，再来一颗？" : "咕呱，好舒服呀！", 2.5);
+            Expand(false);
+        }
+
+        void Sleep(bool asleep)
+        {
+            Walk(false);
+            frog.Sleeping = asleep;
+            reactionStart = -10;
+            nap.Content = sleepMenu.Header = asleep ? "叫醒" : "打个盹";
+            if (asleep)
+            {
+                Say("眯一会儿，点我叫醒。", 3);
+                Expand(false);
+            }
+            else messageUntil = 0;
+        }
+
+        void Walk(bool enabled)
+        {
+            if (frog.Walking == enabled) return;
+            frog.Walking = enabled;
+            stroll.Content = walkMenu.Header = enabled ? "停下散步" : "自由散步";
+            clock.Interval = TimeSpan.FromMilliseconds(enabled ? 28 : 65);
+            if (!enabled) return;
+            frog.Sleeping = false;
+            nap.Content = sleepMenu.Header = "打个盹";
+            bounds = WorkArea();
+            nextTurn = lastStep = Now;
+            Say("出门啦！点我就停。", 2.5);
+            Expand(false);
+        }
+
+        void Step(double now)
+        {
+            double dt = Math.Min(.1, now - lastStep);
+            lastStep = now;
+            if (frog.IsMouseOver || frog.IsMouseCaptured || frog.ContextMenu.IsOpen) return;
+            if (now >= nextTurn)
+            {
+                double angle = .25 + random.NextDouble() * .65;
+                velocity = new Vector(Math.Cos(angle) * (random.Next(2) == 0 ? -1 : 1),
+                    Math.Sin(angle) * (random.Next(2) == 0 ? -1 : 1)) * 105;
+                nextTurn = now + 3 + random.NextDouble() * 4;
+                bounds = WorkArea();
+            }
+            // 只在当前屏幕工作区内反弹，给展开面板和任务栏都留出空间。
+            double x = Left + dt * velocity.X, y = Top + dt * velocity.Y;
+            if (x < bounds.Left || x > bounds.Right - Width) velocity.X *= -1;
+            if (y < bounds.Top || y > bounds.Bottom - Height) velocity.Y *= -1;
+            Left = Math.Max(bounds.Left, Math.Min(x, bounds.Right - Width));
+            Top = Math.Max(bounds.Top, Math.Min(y, bounds.Bottom - Height));
+            frog.Direction = Math.Sign(velocity.X);
+        }
+
+        void UpdateBuddy()
+        {
+            double now = Now;
+            if (frog.Walking) Step(now);
+            if (focus.FinishIfDue(now))
+            {
+                Sleep(false);
+                timerNotice = focus.Resting ? "休息结束，可以继续啦！" : "专注完成，起来活动一下吧！";
+                Say(timerNotice, 15);
+                if (card.IsVisible && !buddy.IsVisible) Notice(timerNotice);
+            }
+            string label = now < messageUntil ? message : null;
+            if (focus.Active)
+            {
+                int seconds = focus.Remaining(now);
+                string title = focus.Paused ? "已暂停" : focus.Resting ? "休息" : "专注";
+                label = label ?? string.Format("{0}   {1:00}:{2:00}", title, seconds / 60, seconds % 60);
+            }
+            timerText.Text = label ?? "专注计时";
+            focusButton.Content = focus.Active ? (focus.Paused ? "继续" : "暂停") : "专注 25 分钟";
+            breakButton.Content = focus.Active ? "结束计时" : "休息 5 分钟";
+            bubbleText.Text = label;
+            bubble.Visibility = label != null && !card.IsVisible ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        Rect WorkArea()
         {
             var rect = SystemParameters.WorkArea;
             var handle = new WindowInteropHelper(this).Handle;
@@ -263,6 +497,12 @@ namespace SunFrog
                 rect = new Rect(area.X / scale.DpiScaleX, area.Y / scale.DpiScaleY,
                     area.Width / scale.DpiScaleX, area.Height / scale.DpiScaleY);
             }
+            return rect;
+        }
+
+        void KeepVisible()
+        {
+            Rect rect = WorkArea();
             Left = Math.Max(rect.Left - 8, Math.Min(Left, rect.Right - Width + 8));
             Top = Math.Max(rect.Top - 6, Math.Min(Top, rect.Bottom - Height));
         }
@@ -341,6 +581,7 @@ namespace SunFrog
         void Start(bool demo)
         {
             if (stage != null) return;
+            Sleep(false);
             try
             {
                 Rect work = SystemParameters.WorkArea;
