@@ -151,6 +151,12 @@ function New-PetTrayIcon {
     }
 }
 
+function Start-FrogCompanion {
+    $entry = Join-Path (Split-Path $PSScriptRoot -Parent) 'frog.ps1'
+    $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Start-Process -FilePath $exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "{0}"' -f $entry) -WindowStyle Hidden
+}
+
 function New-PetTray {
     param(
         [string]$IconPath,
@@ -193,6 +199,8 @@ function New-PetTray {
 
     $menu = New-Object System.Windows.Forms.ContextMenuStrip
     $restore = New-Object System.Windows.Forms.ToolStripMenuItem "显示小太阳"
+    $frog = New-Object System.Windows.Forms.ToolStripMenuItem '奶油蛙 · 整理桌面…'
+    $frog.Add_Click({ Start-FrogCompanion })
     $listAll = New-Object System.Windows.Forms.ToolStripMenuItem "我的待办"
     $listAll.DropDownItems.Add("加载中…") | Out-Null
     $reminders = New-Object System.Windows.Forms.ToolStripMenuItem '提醒'
@@ -266,13 +274,13 @@ function New-PetTray {
     Update-PetReminderMenu
 
     $menu.Items.AddRange([System.Windows.Forms.ToolStripItem[]]@(
-        $restore, $listAll, $reminders, $growthWindow, $idle,
+        $restore, $frog, $listAll, $reminders, $growthWindow, $idle,
         $autoStart, $mute, $musicToggle, $countdown, $seperator1,
         $playPause, $next, $prev, $quit
     ))
     $script:Tray.ContextMenuStrip = $menu
     # 互动只出现在桌宠本体的右键菜单；托盘保留管理类入口。
-    try { Set-PetContextMenuHandlers -InteractionHandler $InteractionHandler -GrowthHandler $GrowthWindowHandler } catch { }
+    try { Set-PetContextMenuHandlers -InteractionHandler $InteractionHandler -GrowthHandler $GrowthWindowHandler -FrogHandler { Start-FrogCompanion } } catch { }
 
     $script:Tray.Add_MouseDoubleClick({
         if ($script:RestoreHandler) { & $script:RestoreHandler | Out-Null }

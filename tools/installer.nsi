@@ -27,7 +27,7 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "小太阳桌宠项目"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION "StartPet"
-!define MUI_FINISHPAGE_RUN_TEXT "运行小太阳桌宠"
+!define MUI_FINISHPAGE_RUN_TEXT "运行奶油蛙，试吃桌面图标"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom DataPage DataPageLeave
@@ -48,6 +48,13 @@ Var Dialog
 Var ImportStage
 
 !macro HoldAppMutex PREFIX
+    System::Call 'kernel32::OpenEventW(i 0x100000, i 0, w "Local\XiaoTaiYangFrogWake") p .r0'
+    ${If} $0 != 0
+        System::Call 'kernel32::CloseHandle(p r0)'
+        MessageBox MB_OK|MB_ICONEXCLAMATION "请先右键退出奶油蛙，再安装或卸载。" /SD IDOK
+        SetErrorLevel 2
+        Abort
+    ${EndIf}
     System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Global\XiaoTaiYangDesktopPet") p .r0 ?e'
     Pop $1
     ${If} $0 == 0
@@ -136,7 +143,7 @@ FunctionEnd
 
 Function StartPet
     Call ReleaseAppMutex
-    Exec '"$INSTDIR\小太阳桌宠.exe"'
+    Exec '"$INSTDIR\小太阳桌宠.exe" --frog'
 FunctionEnd
 
 Function DataPage
@@ -219,6 +226,7 @@ Section "安装小太阳桌宠"
     WriteUninstaller "$INSTDIR\卸载小太阳桌宠.exe"
     CreateDirectory "$SMPROGRAMS\小太阳桌宠"
     CreateShortcut "$SMPROGRAMS\小太阳桌宠\小太阳桌宠.lnk" "$INSTDIR\小太阳桌宠.exe"
+    CreateShortcut "$SMPROGRAMS\小太阳桌宠\奶油蛙.lnk" "$INSTDIR\小太阳桌宠.exe" "--frog"
     CreateShortcut "$SMPROGRAMS\小太阳桌宠\卸载.lnk" "$INSTDIR\卸载小太阳桌宠.exe"
     CreateShortcut "$DESKTOP\小太阳桌宠.lnk" "$INSTDIR\小太阳桌宠.exe"
     WriteRegStr HKCU "Software\XiaoTaiYangDesktopPet" "InstallLocation" "$INSTDIR"
@@ -264,6 +272,7 @@ Section "Uninstall"
     RMDir "$INSTDIR"
     Delete "$DESKTOP\小太阳桌宠.lnk"
     Delete "$SMPROGRAMS\小太阳桌宠\小太阳桌宠.lnk"
+    Delete "$SMPROGRAMS\小太阳桌宠\奶油蛙.lnk"
     Delete "$SMPROGRAMS\小太阳桌宠\卸载.lnk"
     RMDir "$SMPROGRAMS\小太阳桌宠"
     ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "小太阳桌宠"

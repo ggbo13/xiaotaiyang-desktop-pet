@@ -11,6 +11,7 @@ internal static class InstalledLauncher
     {
         string appDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string entry = Path.Combine(appDir, "xiaotaiyang.ps1");
+        if (args.Length == 1 && args[0] == "--frog") entry = Path.Combine(appDir, "frog.ps1");
         if (args.Length == 1 && args[0] == "--verify")
             return File.Exists(entry) && Directory.Exists(Path.Combine(appDir, "modules")) ? 0 : 2;
         try

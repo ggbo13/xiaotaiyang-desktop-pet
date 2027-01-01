@@ -1,5 +1,7 @@
 # 安装、数据与发布
 
+奶油蛙与小太阳可分别启动。安装或升级前请右键退出奶油蛙，并从托盘退出小太阳。安装完成页可直接打开奶油蛙面板。开始菜单中的「奶油蛙」使用同一个安装版启动器的 `--frog` 参数。整理前的布局备份保存在当前数据目录的 `frog-layouts` 内，升级与卸载均保留。
+
 ## 安装与升级
 
 从 [GitHub Releases](https://github.com/ggbo13/xiaotaiyang-desktop-pet/releases/latest) 下载 `XiaoTaiYang-Setup-版本-构建时间.exe`，退出旧桌宠后运行。当前用户安装，无需管理员权限。默认程序目录是 `%LOCALAPPDATA%\Programs\XiaoTaiYangDesktopPet`；从桌面或开始菜单的“小太阳桌宠”启动。
@@ -22,6 +24,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\installer-check.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\installation-policy-check.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\installed-launcher-check.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\basic-functions-check.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\frog-check.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\tests\interval-reminder-check.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\public-package-check.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\installer-artifact-check.ps1
@@ -31,6 +34,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-installer.ps1
 产物在 `dist`，包含安装 EXE、SHA256 文本、版本/源文件/载荷摘要清单。新文件名含台北构建时间；已存在的产物不覆盖，构建工作目录和旧包保留。主启动 EXE 只启动已安装脚本，不内嵌或解压 ZIP。
 
 ## 公开发布
+
+同仓库的 `ocean-pet/` 是独立发布的海洋女仆桌宠。小太阳的发布脚本保留该目录的远端内容，不从本机复制，并在提交前检查该目录没有暂存差异。其他清单外文件仍须人工检查。
 
 修改完成后先运行相关测试，再递增 `project.psd1` 的三段版本号。只发布白名单快照；`data`、构建目录、凭据、私人绝对路径、专辑参考图与设计草图不入库。公开查看不代表额外授予素材或代码复用权，本项目暂未添加开源许可证。原版像素人物来自用户提供素材，主题和互动由项目生成；音乐封面来自当前播放器，不随源码分发。
 
@@ -46,5 +51,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\publish-release.ps1
 脚本将公开快照暂存在 `build` 下的独立目录，不提交混合工作目录，不改全局 Git 认证与身份。遇到已有同版本、远端意外文件或非预期仓库就停止，不删除远端文件、不强制推送。提交使用 GitHub noreply 身份。上传后重新下载资产核对 SHA256，并回读公开状态、main 提交和 Release。CI 在 Windows 上运行安全回归并构建安装包，仅上传 Actions 构建产物，不自动创建 Release。
 
 ## 测试边界
+
+奶油蛙的自动测试在隔离目录使用虚构图标，验证图标排序、混合缩放坐标、逐节增长、取消、恢复保护与窗口交互，不对真实桌面发出移动请求。验证真实位置写入和恢复时请使用专用测试账户。演示动图使用测试脚本的 `-Frames` 参数生成示例帧，不使用私人桌面截图。
 
 自动化验证覆盖隔离数据、菜单/计时/养成/动画状态、安装载荷和启动器。真实安装、升级、卸载会写当前用户快捷方式及卸载注册表，执行前应获准测试范围并备份同名快捷方式。播放器实况、系统音频驱动及安全软件信誉判断仍依赖目标电脑环境；不能宣称对所有播放器或所有安全软件完全兼容。

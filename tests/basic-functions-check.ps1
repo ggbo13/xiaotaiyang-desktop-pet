@@ -150,7 +150,8 @@ try {
         Assert ($null -eq (Menu '互动')) 'Interaction should not appear in tray menu'
         Assert ($null -ne (Menu '成长与外观…')) 'Growth window entry missing'
         $interaction=$script:Window.ContextMenu
-        Assert ($null -ne $interaction -and $interaction.Items.Count -eq 5) 'Pet context menu missing'
+        Assert ($null -ne $interaction -and $interaction.Items.Count -eq 6) 'Pet context menu missing'
+        Assert ($null -ne (Menu '奶油蛙 · 整理桌面…') -and $interaction.Items[5].Header -eq '奶油蛙 · 整理桌面…') '奶油蛙菜单入口缺失'
         Assert ([string]$interaction.Items[0].Header -eq '摸摸' -and [string]$interaction.Items[1].Header -eq '击掌' -and [string]$interaction.Items[2].Header -eq '打招呼') 'Pet interaction order is wrong'
         $beforePoints=[int]$script:Store.growth.intimacy
         $beforeMood=[int]$script:Store.growth.mood

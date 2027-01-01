@@ -763,7 +763,7 @@ function Start-PetInteractionAnimation {
 }
 
 function Set-PetContextMenuHandlers {
-    param([scriptblock]$InteractionHandler, [scriptblock]$GrowthHandler)
+    param([scriptblock]$InteractionHandler, [scriptblock]$GrowthHandler, [scriptblock]$FrogHandler)
     $script:PetInteractionHandler = $InteractionHandler
     $script:PetGrowthHandler = $GrowthHandler
     if ($null -eq $script:Window) { return }
@@ -789,6 +789,13 @@ function Set-PetContextMenuHandlers {
     $growth.Padding = [System.Windows.Thickness]::new(14,7,28,7)
     $growth.Add_Click({ if ($script:PetGrowthHandler) { & $script:PetGrowthHandler | Out-Null } })
     $menu.Items.Add($growth) | Out-Null
+    if ($FrogHandler) {
+        $frog = New-Object System.Windows.Controls.MenuItem
+        $frog.Header = '奶油蛙 · 整理桌面…'
+        $frog.Padding = [System.Windows.Thickness]::new(14,7,28,7)
+        $frog.Add_Click($FrogHandler)
+        $menu.Items.Add($frog) | Out-Null
+    }
     $script:Window.ContextMenu = $menu
     $script:Window.Add_ContextMenuOpening({
         param($sender, $e)

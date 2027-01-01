@@ -4,6 +4,7 @@ $ErrorActionPreference='Stop'
 function Get-PetRuntimeFiles {
     param([Parameter(Mandatory)][string]$ProjectRoot)
     $required=@('xiaotaiyang.ps1','小太阳.ps1','启动桌宠.bat','启动桌宠.vbs','README.md','分享版说明.txt','project.psd1')
+    $required+=@('frog.ps1','启动奶油蛙.vbs','modules/FrogDesktop.cs','modules/FrogArt.cs','modules/FrogRun.cs','modules/FrogWindow.cs')
     foreach($module in @('PetPaths','PetConfig','PetStore','PetReminder','PetIntent','PetTalk','PetTray','PetWindow','PetMusic','PetGrowth','PetAutoStart')){
         $required+="modules/$module.psm1"
     }
@@ -73,11 +74,11 @@ function New-PetInstalledLauncher {
 function Get-PetPublicFiles {
     param([Parameter(Mandatory)][string]$ProjectRoot)
     $files=@(Get-PetRuntimeFiles -ProjectRoot $ProjectRoot)+@(
-        'AGENTS.md','.gitignore','.github/workflows/build.yml','docs/releasing.md','docs/preview.png',
+        'AGENTS.md','.gitignore','.github/workflows/build.yml','docs/releasing.md','docs/preview.png','docs/frog-preview.gif',
         'tools/ReleaseSupport.psm1','tools/InstalledLauncher.cs','tools/installer.nsi',
         'tools/build-installer.ps1','tools/bootstrap-nsis.ps1','tools/export-public.ps1','tools/publish-release.ps1'
     )
-    foreach($test in @('basic-functions-check','growth-tests','highfive-check','interval-reminder-check',
+    foreach($test in @('basic-functions-check','frog-check','growth-tests','highfive-check','interval-reminder-check',
         'preview-check','music-cover-check','music-form-check','parser-tests','launcher-check','launcher-probe','western-unlock-check',
         'installer-check','installed-launcher-check','installer-artifact-check','public-package-check','release-syntax-check','publish-prepare-check','installation-policy-check')){
         $files+="tests/$test.ps1"

@@ -19,6 +19,17 @@ if(-not (Test-Path -LiteralPath $probe)){throw '启动器没有运行入口探�
 $result=Get-Content -LiteralPath $probe -Raw | ConvertFrom-Json
 if($result.hostVersion -notlike '5.1.*' -or $result.apartmentState -ne 'STA' -or $result.consoleVisible){throw '不是隐藏的PowerShell 5.1/STA'}
 if($result.scriptPath -ne (Join-Path $probeRoot 'xiaotaiyang.ps1')){throw '中文空格路径丢失'}
+# 在独立目录运行奶油蛙入口探针，确保启动参数可用且不启动真实整理。
+$frogRoot=Join-Path $probeRoot '奶油蛙探针'
+New-Item -ItemType Directory -Path $frogRoot | Out-Null
+Copy-Item -LiteralPath $launcher -Destination $frogRoot
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'launcher-probe.ps1') -Destination (Join-Path $frogRoot 'frog.ps1')
+$frogLauncher=Join-Path $frogRoot '小太阳桌宠.exe'
+$process=Start-Process -FilePath $frogLauncher -ArgumentList '--frog' -WindowStyle Hidden -Wait -PassThru
+$frogProbe=Join-Path $frogRoot 'probe.json'
+$deadline=(Get-Date).AddSeconds(20)
+while(-not (Test-Path -LiteralPath $frogProbe) -and (Get-Date) -lt $deadline){Start-Sleep -Milliseconds 100}
+if($process.ExitCode -ne 0 -or (Get-Content -LiteralPath $frogProbe -Raw | ConvertFrom-Json).scriptPath -ne (Join-Path $frogRoot 'frog.ps1')){throw '奶油蛙启动入口错误'}
 $assembly=[Reflection.Assembly]::LoadFile($launcher)
 if($assembly.GetManifestResourceNames().Count -ne 0){throw '启动器不应内嵌自解压载荷'}
 $incomplete=Join-Path $probeRoot '缺少入口'

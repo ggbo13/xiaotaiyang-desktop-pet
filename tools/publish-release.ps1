@@ -66,7 +66,11 @@ $checkout=Join-Path $work 'repository'
 if($exists){
     $null=Invoke-ReleaseCommand 'git' @('-c','credential.helper=','-c','credential.helper=!gh auth git-credential','clone','--single-branch','--branch','main',"https://github.com/$repo.git",$checkout)
     $tracked=(Invoke-ReleaseCommand 'git' @('-C',$checkout,'-c','core.quotepath=false','ls-files')).Text -split "`n"
-    foreach($path in $tracked){if($path.Trim() -and $path.Trim() -notin $snapshot.Files){throw "远端含清单外文件，必须人工审查，不自动删除：$path"}}
+    # 同仓库的海洋女仆由另一套独立清单发布，保留远端内容，不从本机复制该目录。
+    foreach($path in $tracked){
+        if($path.StartsWith('ocean-pet/',[StringComparison]::Ordinal)){continue}
+        if($path.Trim() -and $path.Trim() -notin $snapshot.Files){throw "远端含清单外文件，必须人工审查，不自动删除：$path"}
+    }
     $existingTag=Invoke-ReleaseCommand 'git' @('-C',$checkout,'show-ref','--verify',"refs/tags/$tag") -AllowFailure
     if($existingTag.ExitCode -eq 0){throw '远端已有同名标签，不覆盖。'}
 }else{
@@ -79,6 +83,7 @@ foreach($relative in $snapshot.Files){
     Copy-Item -LiteralPath (Join-Path $snapshot.Path $relative) -Destination $target
 }
 $null=Invoke-ReleaseCommand 'git' (@('-C',$checkout,'add','--')+$snapshot.Files)
+$null=Invoke-ReleaseCommand 'git' @('-C',$checkout,'diff','--cached','--quiet','--','ocean-pet/')
 $null=Invoke-ReleaseCommand 'git' @('-C',$checkout,'diff','--cached','--check')
 $identity=@('-c',"user.name=$($user.login)",'-c',"user.email=$($user.id)+$($user.login)@users.noreply.github.com")
 $null=Invoke-ReleaseCommand 'git' (@('-C',$checkout)+$identity+@('commit','-m',"Release $tag - NSIS installer"))
@@ -95,6 +100,9 @@ $notes=Join-Path $work 'release-notes.md'
 $text=@"
 小太阳桌宠 $tag，Windows 10/11 当前用户 NSIS 安装版。
 
+- 新增原创桌宠「奶油蛙」。从开始菜单或小太阳的右键菜单打开，可先试吃示例图标。
+- 点「开始吃图标」后逐个吃掉图标副本并长出尾巴，吃完按名称或类型分屏对齐。只修改图标位置，可恢复上次布局。
+- 支持空格暂停、Esc 取消和 1 / 2 / 4 倍速。若 Windows 开启了「自动排列图标」，请先在桌面右键菜单的「查看」中关闭。
 - 下载 Setup EXE 安装；退出旧桌宠后升级，桌面或开始菜单启动。
 - 首次安装可选导入旧 data；升级和卸载保留个人数据。
 - 包含四套皮肤、成长互动、音乐形态、待办、倒计时和三种提醒（含重复提醒）。
