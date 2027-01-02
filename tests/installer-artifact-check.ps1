@@ -14,7 +14,8 @@ foreach($file in $manifest.RuntimeFiles){
     if($file.Path -match '(^|/)(data|build|dist|\.tools)/|music-reference|concept|\.g\.cs$|compile\.log$'){throw "包内含私人或开发文件：$($file.Path)"}
     if((Get-FileHash -LiteralPath (Join-Path $artifact.PayloadDirectory $file.Path) -Algorithm SHA256).Hash -ne $file.Sha256){throw "载荷哈希错误：$($file.Path)"}
 }
-foreach($required in @('小太阳桌宠.exe','installed-mode.flag','modules/PetPaths.psm1','assets/skins/western/pet.png')){
+foreach($required in @('小太阳桌宠.exe','installed-mode.flag','modules/PetPaths.psm1','assets/skins/western/pet.png',
+    'frog.ps1','modules/FrogTools.cs','modules/FrogWalk.cs','modules/PetAutoStart.psm1')){
     if(@($manifest.RuntimeFiles | Where-Object {$_.Path -eq $required}).Count -ne 1){throw "缺少载荷：$required"}
 }
 $before=Get-FileHash -LiteralPath $artifact.InstallerPath -Algorithm SHA256

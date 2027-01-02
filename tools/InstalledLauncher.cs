@@ -11,7 +11,8 @@ internal static class InstalledLauncher
     {
         string appDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string entry = Path.Combine(appDir, "xiaotaiyang.ps1");
-        if (args.Length == 1 && args[0] == "--frog") entry = Path.Combine(appDir, "frog.ps1");
+        bool atLogin = args.Length == 1 && args[0] == "--frog-at-login";
+        if (atLogin || (args.Length == 1 && args[0] == "--frog")) entry = Path.Combine(appDir, "frog.ps1");
         if (args.Length == 1 && args[0] == "--verify")
             return File.Exists(entry) && Directory.Exists(Path.Combine(appDir, "modules")) ? 0 : 2;
         try
@@ -24,7 +25,8 @@ internal static class InstalledLauncher
             var start = new ProcessStartInfo
             {
                 FileName = powershell,
-                Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File \"" + entry + "\"",
+                Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File \"" + entry + "\"" +
+                    (atLogin ? " -AtLogin" : ""),
                 WorkingDirectory = appDir,
                 UseShellExecute = false,
                 CreateNoWindow = true,

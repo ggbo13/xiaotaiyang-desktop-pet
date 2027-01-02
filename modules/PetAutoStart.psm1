@@ -63,3 +63,44 @@ function Set-PetAutoStart {
 }
 
 Export-ModuleMember -Function Get-PetAutoStartCommand, Test-PetAutoStart, Enable-PetAutoStart, Disable-PetAutoStart, Set-PetAutoStart
+
+# 奶油蛙单独注册登录启动项，安装版通过启动器打开。
+function Get-FrogAutoStartCommand {
+    param([Parameter(Mandatory)][string]$ApplicationRoot)
+    if (Test-Path -LiteralPath (Join-Path $ApplicationRoot 'installed-mode.flag') -PathType Leaf) {
+        return '"{0}" --frog-at-login' -f (Join-Path $ApplicationRoot '小太阳桌宠.exe')
+    }
+    return (Get-PetAutoStartCommand -EntryScript (Join-Path $ApplicationRoot 'frog.ps1')) + ' -AtLogin'
+}
+
+function Get-FrogRunValue {
+    if (-not (Test-Path -LiteralPath $script:RunKey -ErrorAction Stop)) { return '' }
+    $key = Get-Item -LiteralPath $script:RunKey -ErrorAction Stop
+    try { return [string]$key.GetValue('奶油蛙', '') }
+    finally { $key.Dispose() }
+}
+
+function Test-FrogAutoStart {
+    param([Parameter(Mandatory)][string]$Command)
+    return (Get-FrogRunValue) -eq $Command
+}
+
+function Set-FrogAutoStart {
+    param([Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][bool]$Enabled)
+    $current = Get-FrogRunValue
+    if ($current -and $current -ne $Command) {
+        throw '其他位置的奶油蛙已设置开机自启，请先在原位置关闭。'
+    }
+    if ($Enabled) {
+        if ($Command.Length -gt 260) { throw '启动路径过长，请使用较短的安装目录。' }
+        if (-not (Test-Path -LiteralPath $script:RunKey)) {
+            New-Item -Path $script:RunKey -Force -ErrorAction Stop | Out-Null
+        }
+        Set-ItemProperty -LiteralPath $script:RunKey -Name '奶油蛙' -Value $Command -ErrorAction Stop
+    }
+    elseif ($current -eq $Command) {
+        Remove-ItemProperty -LiteralPath $script:RunKey -Name '奶油蛙' -ErrorAction Stop
+    }
+}
+
+Export-ModuleMember -Function Get-FrogAutoStartCommand, Test-FrogAutoStart, Set-FrogAutoStart

@@ -30,6 +30,18 @@ $frogProbe=Join-Path $frogRoot 'probe.json'
 $deadline=(Get-Date).AddSeconds(20)
 while(-not (Test-Path -LiteralPath $frogProbe) -and (Get-Date) -lt $deadline){Start-Sleep -Milliseconds 100}
 if($process.ExitCode -ne 0 -or (Get-Content -LiteralPath $frogProbe -Raw | ConvertFrom-Json).scriptPath -ne (Join-Path $frogRoot 'frog.ps1')){throw '奶油蛙启动入口错误'}
+if((Get-Content -LiteralPath $frogProbe -Raw | ConvertFrom-Json).commandLine -match '-AtLogin'){throw '手动启动不应收起面板'}
+$loginRoot=Join-Path $probeRoot '奶油蛙 登录探针'
+New-Item -ItemType Directory -Path $loginRoot | Out-Null
+Copy-Item -LiteralPath $frogLauncher,(Join-Path $frogRoot 'frog.ps1') -Destination $loginRoot
+$process=Start-Process -FilePath (Join-Path $loginRoot '小太阳桌宠.exe') -ArgumentList '--frog-at-login' -WindowStyle Hidden -Wait -PassThru
+$loginProbe=Join-Path $loginRoot 'probe.json'
+$deadline=(Get-Date).AddSeconds(20)
+while(-not (Test-Path -LiteralPath $loginProbe) -and (Get-Date) -lt $deadline){Start-Sleep -Milliseconds 100}
+$result=Get-Content -LiteralPath $loginProbe -Raw | ConvertFrom-Json
+if($process.ExitCode -ne 0 -or $result.scriptPath -ne (Join-Path $loginRoot 'frog.ps1') -or
+    $result.commandLine -notmatch ' -AtLogin$' -or $result.consoleVisible){throw '登录启动未隐藏终端或未正确传入收起参数'}
+Write-Output 'PASS: 奶油蛙手动启动和登录启动分别传入正确参数'
 $assembly=[Reflection.Assembly]::LoadFile($launcher)
 if($assembly.GetManifestResourceNames().Count -ne 0){throw '启动器不应内嵌自解压载荷'}
 $incomplete=Join-Path $probeRoot '缺少入口'

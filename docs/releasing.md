@@ -2,6 +2,8 @@
 
 奶油蛙与小太阳可分别启动。安装或升级前请右键退出奶油蛙，并从托盘退出小太阳。安装完成页可直接打开奶油蛙面板。开始菜单中的「奶油蛙」使用同一个安装版启动器的 `--frog` 参数。整理前的布局备份保存在当前数据目录的 `frog-layouts` 内，升级与卸载均保留。
 
+奶油蛙的「开机自启」默认关闭，开启后使用当前用户的「奶油蛙」登录启动项。安装版通过 `--frog-at-login` 启动，源码版使用 `frog.ps1 -AtLogin`。登录时只显示小蛙，不展开面板。卸载仅匹配本安装位置的启动项。置顶、提示音、喝水和起身间隔、手动停靠位置保存在数据目录的 `frog-settings.json`，不保存计时事项。
+
 ## 安装与升级
 
 从 [GitHub Releases](https://github.com/ggbo13/xiaotaiyang-desktop-pet/releases/latest) 下载 `XiaoTaiYang-Setup-版本-构建时间.exe`，退出旧桌宠后运行。当前用户安装，无需管理员权限。默认程序目录是 `%LOCALAPPDATA%\Programs\XiaoTaiYangDesktopPet`；从桌面或开始菜单的“小太阳桌宠”启动。

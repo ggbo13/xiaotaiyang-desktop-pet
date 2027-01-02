@@ -1,4 +1,4 @@
-﻿param([switch]$LoadOnly)
+﻿param([switch]$LoadOnly, [switch]$AtLogin)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -7,8 +7,8 @@ function Initialize-Frog {
     if ('SunFrog.Companion' -as [type]) { return }
     $references = @([Windows.Window].Assembly.Location, [Windows.Media.Brush].Assembly.Location,
         [Windows.Point].Assembly.Location, [Windows.Forms.Screen].Assembly.Location,
-        'System.Drawing', 'System.Xaml', 'System.Core', 'System')
-    $sources = foreach ($name in 'FrogArt','FrogDesktop','FrogRun','FrogWindow') {
+        'System.Drawing', 'System.Xaml', 'System.Core', 'System', 'System.Runtime.Serialization', 'System.Xml')
+    $sources = foreach ($name in 'FrogArt','FrogDesktop','FrogRun','FrogWindow','FrogTools','FrogWalk') {
         Join-Path $PSScriptRoot "modules/$name.cs"
     }
     Add-Type -Path $sources -ReferencedAssemblies $references
@@ -20,12 +20,21 @@ $created = $false
 $wake = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::AutoReset,
     'Local\XiaoTaiYangFrogWake', [ref]$created)
 try {
-    if (-not $created) { $null = $wake.Set(); return }
+    if (-not $created) {
+        if (-not $AtLogin) { $null = $wake.Set() }
+        return
+    }
     Initialize-Frog
     Import-Module (Join-Path $PSScriptRoot 'modules/PetPaths.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot 'modules/PetAutoStart.psm1') -Force
+    $script:FrogLoginCommand = Get-FrogAutoStartCommand -ApplicationRoot $PSScriptRoot
     $app = [Windows.Application]::new()
     $app.ShutdownMode = [Windows.ShutdownMode]::OnMainWindowClose
     $pet = [SunFrog.Companion]::new((Get-PetDataRoot -ApplicationRoot $PSScriptRoot), $wake)
+    $pet.ConfigureStartup(
+        [Func[bool]]{ Test-FrogAutoStart -Command $script:FrogLoginCommand },
+        [Action[bool]]{ param($enabled) Set-FrogAutoStart -Command $script:FrogLoginCommand -Enabled $enabled },
+        $AtLogin.IsPresent)
     $null = $app.Run($pet)
 }
 catch {

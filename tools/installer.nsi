@@ -275,6 +275,10 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\小太阳桌宠\奶油蛙.lnk"
     Delete "$SMPROGRAMS\小太阳桌宠\卸载.lnk"
     RMDir "$SMPROGRAMS\小太阳桌宠"
+    ; 只清理本安装位置对应的奶油蛙登录启动项。
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "奶油蛙"
+    StrCmp $0 '"$INSTDIR\小太阳桌宠.exe" --frog-at-login' 0 +2
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "奶油蛙"
     ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "小太阳桌宠"
     ${UnStrStr} $1 $0 '$\"$INSTDIR\xiaotaiyang.ps1$\"'
     ${If} $1 == ""

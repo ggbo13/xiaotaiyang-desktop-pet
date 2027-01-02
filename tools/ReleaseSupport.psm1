@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 function Get-PetRuntimeFiles {
     param([Parameter(Mandatory)][string]$ProjectRoot)
     $required=@('xiaotaiyang.ps1','小太阳.ps1','启动桌宠.bat','启动桌宠.vbs','README.md','分享版说明.txt','project.psd1')
-    $required+=@('frog.ps1','启动奶油蛙.vbs','modules/FrogDesktop.cs','modules/FrogArt.cs','modules/FrogRun.cs','modules/FrogWindow.cs')
+    $required+=@('frog.ps1','启动奶油蛙.vbs','modules/FrogDesktop.cs','modules/FrogArt.cs','modules/FrogRun.cs','modules/FrogWindow.cs','modules/FrogTools.cs','modules/FrogWalk.cs')
     foreach($module in @('PetPaths','PetConfig','PetStore','PetReminder','PetIntent','PetTalk','PetTray','PetWindow','PetMusic','PetGrowth','PetAutoStart')){
         $required+="modules/$module.psm1"
     }

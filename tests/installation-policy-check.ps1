@@ -16,6 +16,44 @@ Check '自启检查区分已安装目标与旧便携路径，不写真实注册�
         if(-not (Test-PetAutoStart)){throw '无参数兼容检查失效'}
     }
 }
+Check '奶油蛙按用户独立自启，启停只影响本位置的启动项' {
+    $fixture=Join-Path ([IO.Path]::GetTempPath()) ('奶油蛙 自启 '+[guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $fixture | Out-Null
+    $source=Get-FrogAutoStartCommand -ApplicationRoot $fixture
+    Assert ($source.EndsWith(' -File "'+(Join-Path $fixture 'frog.ps1')+'" -AtLogin')) '源码版自启路径或参数错误'
+    [IO.File]::WriteAllText((Join-Path $fixture 'installed-mode.flag'),'installed')
+    $installed=Get-FrogAutoStartCommand -ApplicationRoot $fixture
+    Assert ($installed -eq ('"'+(Join-Path $fixture '小太阳桌宠.exe')+'" --frog-at-login')) '安装版自启参数错误'
+    & (Get-Module PetAutoStart) {
+        param($fixture,$installed,$source)
+        # 模拟注册表对象，并将键路径限制在临时目录。
+        $script:RunKey=$fixture
+        $script:Stub=[pscustomobject]@{Value=''}
+        $script:Stub | Add-Member ScriptMethod GetValue {param($name,$fallback) if($name -ne '奶油蛙'){throw '读取了其他启动项'};return $this.Value}
+        $script:Stub | Add-Member ScriptMethod Dispose {}
+        function Get-Item {param($LiteralPath,$ErrorAction) if($LiteralPath -ne $fixture){throw '路径越界'};return $script:Stub}
+        function Set-ItemProperty {
+            param($LiteralPath,$Name,$Value,$ErrorAction)
+            if($LiteralPath -ne $fixture -or $Name -ne '奶油蛙'){throw '写入了其他启动项'}
+            $script:Stub.Value=$Value
+        }
+        function Remove-ItemProperty {
+            param($LiteralPath,$Name,$ErrorAction)
+            if($LiteralPath -ne $fixture -or $Name -ne '奶油蛙'){throw '关闭了其他启动项'}
+            $script:Stub.Value=''
+        }
+        if(Test-FrogAutoStart -Command $installed){throw '初始自启应关闭'}
+        Set-FrogAutoStart -Command $installed -Enabled $true
+        if(-not (Test-FrogAutoStart -Command $installed)){throw '自启开启后未生效'}
+        foreach($enable in @($true,$false)){
+            $blocked=$false
+            try {Set-FrogAutoStart -Command $source -Enabled $enable} catch {$blocked=$true}
+            if(-not $blocked -or $script:Stub.Value -ne $installed){throw '未保护其他安装路径'}
+        }
+        Set-FrogAutoStart -Command $installed -Enabled $false
+        if($script:Stub.Value){throw '关闭本目录自启失败'}
+    } $fixture $installed $source
+}
 Check '安装版两个启动入口统一自启路径，并验证当前自启目标' {
     $fixture=Join-Path ([IO.Path]::GetTempPath()) ('桌宠 安装入口 '+[guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $fixture | Out-Null
@@ -43,6 +81,7 @@ Check '目录页和写入前共用注册安装位置校验' {
 Check '卸载兼容两个安装入口，仍只匹配本目录' {
     $source=Get-Content -LiteralPath (Join-Path $projectRoot 'tools/installer.nsi') -Raw
     Assert ($source.Contains('$INSTDIR\xiaotaiyang.ps1') -and $source.Contains('$INSTDIR\小太阳.ps1')) '缺少中文入口自启清理兼容'
+    Assert ($source.Contains('StrCmp $0 ''"$INSTDIR\小太阳桌宠.exe" --frog-at-login'' 0 +2')) '奶油蛙卸载未限定为本安装位置'
 }
 Write-Output "INSTALLATION POLICY: failures=$script:Failures"
 if($script:Failures){exit 1}
