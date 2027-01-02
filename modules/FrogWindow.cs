@@ -69,17 +69,15 @@ namespace SunFrog
         readonly Button pause, speed;
         readonly Stopwatch timer = new Stopwatch();
         readonly DispatcherTimer frame = new DispatcherTimer(DispatcherPriority.Render);
-        readonly bool demo;
         int screen = -1;
         public bool Completed { get; private set; }
 
-        public Stage(Run game, bool preview)
+        public Stage(Run game, Brush background)
         {
             run = game;
-            demo = preview;
             Ui.Setup(this);
-            Title = demo ? "奶油蛙 · 试吃" : "奶油蛙 · 整理中";
-            Background = Run.BackgroundFor(demo);
+            Title = "奶油蛙 · 整理中";
+            Background = background;
             var canvas = new Grid { Background = Art.Ink("31072928"), ClipToBounds = true };
             canvas.Children.Add(run);
             var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 9, 10, 9) };
@@ -135,12 +133,11 @@ namespace SunFrog
             {
                 screen = run.Screen;
                 var scale = VisualTreeHelper.GetDpi(this);
-                Rect rect = demo ? SystemParameters.WorkArea : run.State.Windows[screen];
-                double dpi = demo ? 1 : scale.DpiScaleX;
-                Left = rect.X / dpi; Top = rect.Y / dpi;
-                Width = rect.Width / dpi; Height = rect.Height / dpi;
+                Rect rect = run.State.Windows[screen];
+                Left = rect.X / scale.DpiScaleX; Top = rect.Y / scale.DpiScaleY;
+                Width = rect.Width / scale.DpiScaleX; Height = rect.Height / scale.DpiScaleY;
             }
-            count.Text = (demo ? "试吃  " : "已吃  ") + run.Eaten + " / " + run.Total;
+            count.Text = "已吃  " + run.Eaten + " / " + run.Total;
             double x = run.Head.X / run.State.Areas[screen].Width;
             double y = run.Head.Y / run.State.Areas[screen].Height;
             if (run.ShowingGrid) toolbar.HorizontalAlignment = HorizontalAlignment.Right;
@@ -254,15 +251,13 @@ namespace SunFrog
             kind = Ui.Action("按类型", (s, e) => SelectSort(true));
             SelectSort(false);
             panel.Children.Add(Pair(name, kind));
-            var start = Ui.Action("开始吃图标", (s, e) => Start(false), true);
+            var start = Ui.Action("开始吃图标", (s, e) => Start(), true);
             start.Height = 45; start.FontSize = 16; start.Margin = new Thickness(0, 12, 0, 6);
             panel.Children.Add(start);
-            var tryIt = Ui.Action("先试吃", (s, e) => Start(true));
-            tryIt.ToolTip = "用 12 个示例图标试一圈，不改桌面";
             restore = Ui.Action("恢复上次布局", (s, e) => Restore());
             restore.ToolTip = "恢复最近一次整理前的位置";
-            restore.Background = tryIt.Background = Art.Ink(Ui.Paper);
-            panel.Children.Add(Pair(tryIt, restore));
+            restore.Background = Art.Ink(Ui.Paper);
+            panel.Children.Add(restore);
             var root = new Grid();
             root.Children.Add(card);
             frog.Width = frog.Height = 124;
@@ -578,23 +573,21 @@ namespace SunFrog
             catch (Exception ex) { Error(ex); }
         }
 
-        void Start(bool demo)
+        void Start()
         {
             if (stage != null) return;
             Sleep(false);
             try
             {
-                Rect work = SystemParameters.WorkArea;
-                Layout layout = demo ? Run.Sample((int)work.Width, (int)work.Height) : Desktop.Read();
+                Layout layout = Desktop.Read();
                 var target = layout.Sorted(byKind);
-                stage = new Stage(new Run(layout, target), demo);
+                stage = new Stage(new Run(layout, target), Run.DesktopBackground());
                 stage.Closed += (sender, e) => {
                     bool finished = stage.Completed;
                     stage = null;
                     if (!clock.IsEnabled) return;
                     Show();
                     if (!finished) Notice("已取消，桌面布局没有改变。");
-                    else if (demo) Notice("试吃完成，桌面没有改变。\n点「开始吃图标」就能正式整理。");
                     else Commit(layout, target, true);
                 };
                 Hide();

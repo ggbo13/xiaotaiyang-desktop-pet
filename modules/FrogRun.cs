@@ -216,42 +216,33 @@ namespace SunFrog
             d.Pop(); d.Pop();
         }
 
-        // 试吃使用虚构图标，无需访问桌面或读取壁纸。
-        public static Layout Sample(int width, int height)
-        {
-            string[] names = { "照片", "旅行", "日记", "小池塘", "下载", "画稿", "游戏", "读书", "工作", "剪辑", "收藏", "音乐" };
-            double[] x = { .09,.09,.09,.23,.23,.4,.4,.4,.56,.7,.7,.86 };
-            double[] y = { .15,.48,.77,.64,.29,.14,.45,.76,.62,.53,.2,.68 };
-            return new Layout { Step = new Pixel(76,86), Areas = new[] { new Rect(0, 0, width, height) },
-                Tiles = names.Select((name, i) => new Tile { Name = name, Kind = (i % 4).ToString(), Key = ((char)('A' + i)).ToString(),
-                    Position = new Pixel((int)(width * x[i]), (int)(height * y[i])) }).ToArray() };
-        }
-
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern bool SystemParametersInfo(int action, int size, StringBuilder result, int update);
 
-        public static Brush BackgroundFor(bool demo)
+        public static Brush DesktopBackground()
         {
-            if (!demo)
+            var path = new StringBuilder(1024);
+            try
             {
-                var path = new StringBuilder(1024);
-                try
+                if (SystemParametersInfo(0x73, path.Capacity, path, 0) && System.IO.Path.IsPathRooted(path.ToString())
+                    && !path.ToString().StartsWith(@"\\"))
                 {
-                    if (SystemParametersInfo(0x73, path.Capacity, path, 0) && System.IO.Path.IsPathRooted(path.ToString())
-                        && !path.ToString().StartsWith(@"\\"))
-                    {
-                        var img = new BitmapImage();
-                        img.BeginInit();
-                        img.CacheOption = BitmapCacheOption.OnLoad;
-                        img.UriSource = new Uri(path.ToString());
-                        img.DecodePixelWidth = 2048;
-                        img.EndInit();
-                        img.Freeze();
-                        return new ImageBrush(img) { Stretch = Stretch.UniformToFill };
-                    }
+                    var img = new BitmapImage();
+                    img.BeginInit();
+                    img.CacheOption = BitmapCacheOption.OnLoad;
+                    img.UriSource = new Uri(path.ToString());
+                    img.DecodePixelWidth = 2048;
+                    img.EndInit();
+                    img.Freeze();
+                    return new ImageBrush(img) { Stretch = Stretch.UniformToFill };
                 }
-                catch (Exception) { }
             }
+            catch (Exception) { }
+            return PondBackground();
+        }
+
+        public static Brush PondBackground()
+        {
             var pond = new DrawingGroup();
             pond.ClipGeometry = new RectangleGeometry(new Rect(0, 0, 1280, 760));
             using (var d = pond.Open())

@@ -27,7 +27,7 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "小太阳桌宠项目"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION "StartPet"
-!define MUI_FINISHPAGE_RUN_TEXT "运行奶油蛙，试吃桌面图标"
+!define MUI_FINISHPAGE_RUN_TEXT "打开奶油蛙"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom DataPage DataPageLeave

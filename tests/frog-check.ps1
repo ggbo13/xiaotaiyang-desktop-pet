@@ -23,9 +23,28 @@ function Pump([int]$ms) {
     $timer.Stop()
 }
 
+function New-FrogTestLayout([int]$width, [int]$height) {
+    $names = @('照片','旅行','日记','小池塘','下载','画稿','游戏','读书','工作','剪辑','收藏','音乐')
+    $x = .09,.09,.09,.23,.23,.4,.4,.4,.56,.7,.7,.86
+    $y = .15,.48,.77,.64,.29,.14,.45,.76,.62,.53,.2,.68
+    $layout = [SunFrog.Layout]::new()
+    $layout.Step = [SunFrog.Pixel]::new(76,86)
+    $layout.Areas = @([Windows.Rect]::new(0,0,$width,$height))
+    $layout.Windows = $layout.Areas
+    $layout.Tiles = @(for ($i = 0; $i -lt $names.Length; $i++) {
+        $tile = [SunFrog.Tile]::new()
+        $tile.Key = [string][char](65 + $i)
+        $tile.Name = $names[$i]
+        $tile.Kind = [string]($i % 4)
+        $tile.Position = [SunFrog.Pixel]::new([int]($x[$i]*$width),[int]($y[$i]*$height))
+        $tile
+    })
+    return $layout
+}
+
 # 使用虚构数据与隔离目录，不对本机资源管理器调用写入接口。
-$a = [SunFrog.Run]::Sample(1000,600)
-$b = [SunFrog.Run]::Sample(1000,600)
+$a = New-FrogTestLayout 1000 600
+$b = New-FrogTestLayout 1000 600
 $a.Check($b)
 foreach ($item in $a.Tiles) { $item.Kind = 'Z'; $item.Name = 'Sample ' + $item.Key }
 $a.Tiles[0].Name = 'Alpha'
@@ -53,7 +72,7 @@ Assert (Refused {$b.Sorted($true)}) '工作区不足时未拦截'
 Assert (Refused {$b.Previous($temp)}) '显示设置变化后未拦截'
 Write-Output 'PASS: 网格、两种排序、备份、恢复与桌面变动保护'
 
-$dual = [SunFrog.Run]::Sample(1000,600)
+$dual = New-FrogTestLayout 1000 600
 $dual.Areas = @([Windows.Rect]::new(1920,0,1920,1020),[Windows.Rect]::new(0,0,1920,1032))
 $dual.Step = [SunFrog.Pixel]::new(95,107)
 $dual.Tiles[0].Position = [SunFrog.Pixel]::new(1947,2)
@@ -80,7 +99,7 @@ foreach ($layout in @($a,$dual)) {
     }
     Assert ($r.Done -and $seen -eq 12 -and $r.ShowingGrid) '动画没有完整收尾'
     Assert ($diagonal -gt 5) '图标之间没有斜行'
-    if ($layout -eq $a) { Assert ($r.Seconds -lt 7.5) '默认试吃速度过慢' }
+    if ($layout -eq $a) { Assert ($r.Seconds -lt 7.5) '默认动画速度过慢' }
 }
 Write-Output 'PASS: 双屏、斜向折返、默认速度、暂停、逐节增长与终点'
 
@@ -170,32 +189,35 @@ try {
     Write-Output 'PASS: 陪伴页、计时气泡、喂食、摸摸、打盹、散步与快捷菜单'
     Click $panel.Children[2].Children[1]
     Assert ($panel.Children[2].Children[1].Content -match '✓') '排序切换失效'
-    Click $panel.Children[4].Children[0]
+    Assert ($panel.Children.Count -eq 6 -and $panel.Children[3].Content -eq '开始吃图标' -and
+        $panel.Children[4].Content -eq '恢复上次布局') '整理面板应直接提供开始和恢复'
+    $stage = [SunFrog.Stage]::new([SunFrog.Run]::new($a,$names),[SunFrog.Run]::PondBackground())
+    $stage.Show()
     Pump 180
-    $stage = $app.Windows | Where-Object {$_ -is [SunFrog.Stage]}
-    Assert ($stage.IsVisible -and !$pet.IsVisible -and $stage.ActualWidth -gt 250) '试吃未打开'
+    Assert ($stage.IsVisible -and $stage.ActualWidth -gt 250 -and $stage.Title -eq '奶油蛙 · 整理中') '整理动画窗口未打开'
     $bar = $stage.Content.Children[1].Child
+    Assert ($bar.Children[0].Text -match '^已吃') '整理进度文案异常'
     Click $bar.Children[1]
     Click $bar.Children[2]
     Assert ($stage.Content.Children[0].Paused -and $stage.Content.Children[0].Speed -eq 2) '控制栏暂停或调速失败'
     Click $bar.Children[3]
-    Assert ($pet.IsVisible -and $panel.Children[1].Text -match '取消') '取消未回到面板'
-    Click $panel.Children[4].Children[0]
-    $stage = $app.Windows | Where-Object {$_ -is [SunFrog.Stage]}
+    Assert (!$stage.IsVisible -and !$stage.Completed) '取消被当成完成'
+    $stage = [SunFrog.Stage]::new([SunFrog.Run]::new($a,$names),[SunFrog.Run]::PondBackground())
     $stage.Content.Children[0].Speed = 80
+    $stage.Show()
     Pump 1800
-    Assert ($pet.IsVisible -and $panel.Children[1].Text -match '试吃完成') '试吃结束未回到面板'
-    Assert (@(Get-ChildItem -LiteralPath $temp -File).Count -eq 1) '试吃修改了备份'
+    Assert (!$stage.IsVisible -and $stage.Completed) '完整动画未触发完成'
+    Assert (@(Get-ChildItem -LiteralPath $temp -File).Count -eq 1) '测试动画修改了备份'
 } finally { $pet.Close() }
-Write-Output 'PASS: 真实窗口的切换、调速、取消、完整试吃不写入布局'
+Write-Output 'PASS: 整理面板入口、动画调速、取消及完成'
 
 # 可选预览只导出虚构数据。帧由正式界面的绘制代码生成。
 if ($Frames) {
     New-Item -ItemType Directory -Path $Frames | Out-Null
     $width = 960; $height = 560
-    $sample = [SunFrog.Run]::Sample($width,$height)
+    $sample = New-FrogTestLayout $width $height
     $game = [SunFrog.Run]::new($sample,$sample.Sorted($false))
-    $view = [SunFrog.Stage]::new($game,$true)
+    $view = [SunFrog.Stage]::new($game,[SunFrog.Run]::PondBackground())
     $null = [Windows.Interop.WindowInteropHelper]::new($view).EnsureHandle()
     $box = New-Object Windows.Controls.Border
     $box.Background = $view.Background
