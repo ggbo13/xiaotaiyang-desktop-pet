@@ -62,3 +62,11 @@ try{$null=& (Join-Path $root 'tools/build-installer.ps1') -OutputDirectory (Spli
 catch{$refused=$_.Exception.Message -like '*不覆盖*'}
 if(!$refused){throw '未拦截同名安装包'}
 Write-Output "PASS: 独立程序可加载，已有包受保护。$installer"
+$releaseDir=Join-Path $work.FullName ('assets-check-'+[guid]::NewGuid().ToString('N'))
+$upload=@(New-FrogReleaseAssets -ManifestPath $ManifestPath -Destination $releaseDir)
+$name=[IO.Path]::GetFileName($upload[0])
+$summary=Get-Content -LiteralPath $upload[2] -Raw | ConvertFrom-Json
+if($name -ne $manifest.Installer.Replace('奶油蛙-安装包-','NaiYouWa-Setup-') -or $summary.Installer -ne $name -or
+    $summary.InstallerSha256 -ne (Get-FileHash -LiteralPath $upload[0]).Hash -or
+    [IO.File]::ReadAllText($upload[1]).Trim() -ne ($manifest.InstallerSha256+'  '+$name)){throw 'GitHub 下载文件与校验文件不一致'}
+Write-Output 'PASS: 中文安装包与下载版字节一致，下载版名称和两份校验文件匹配'

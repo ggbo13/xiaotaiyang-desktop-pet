@@ -81,6 +81,30 @@ function Get-FrogSourceFiles {
 }
 Export-ModuleMember -Function Get-FrogSourceFiles
 
+function New-FrogReleaseAssets {
+    param([Parameter(Mandatory)][string]$ManifestPath,[Parameter(Mandatory)][string]$Destination)
+    # GitHub 会将附件路径中的汉字替换为标点。展示名仍用中文，下载名和两份校验文件用同一个拼音名。
+    $manifest=Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
+    $original=[string]$manifest.Installer
+    if($manifest.AppId -ne 'MilkFrog' -or $original -notmatch '^奶油蛙-安装包-\d+\.\d+\.\d+-\d{8}-\d{6}\.exe$'){
+        throw '只接受奶油蛙的中文安装包清单。'
+    }
+    $source=Join-Path (Split-Path $ManifestPath -Parent) $original
+    $digest=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+    if($digest -ne $manifest.InstallerSha256){throw '中文安装包的摘要与清单不符。'}
+    if(Test-Path -LiteralPath $Destination){throw '发布附件目录已存在，不覆盖。'}
+    New-Item -ItemType Directory -Path $Destination | Out-Null
+    $manifest.Installer=$original.Replace('奶油蛙-安装包-','NaiYouWa-Setup-')
+    $exe=Join-Path $Destination $manifest.Installer
+    $checksum=[IO.Path]::ChangeExtension($exe,'sha256')
+    $summary=[IO.Path]::ChangeExtension($exe,'manifest.json')
+    [IO.File]::Copy($source,$exe,$false)
+    [IO.File]::WriteAllText($checksum,($digest+'  '+$manifest.Installer+[Environment]::NewLine),[Text.Encoding]::ASCII)
+    [IO.File]::WriteAllText($summary,($manifest | ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($true))
+    return @($exe,$checksum,$summary)
+}
+Export-ModuleMember -Function New-FrogReleaseAssets
+
 function Get-PetPublicFiles {
     param([Parameter(Mandatory)][string]$ProjectRoot)
     $files=@(Get-PetRuntimeFiles -ProjectRoot $ProjectRoot)+@(Get-FrogSourceFiles)+@(

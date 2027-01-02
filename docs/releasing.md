@@ -2,6 +2,8 @@
 
 ## 奶油蛙独立版（v1.4.0 起）
 
+本地安装包和 GitHub 附件标签都保留中文名。GitHub 会替换下载路径中的汉字，因此发布时将同一安装包按 `NaiYouWa-Setup-版本-构建时间.exe` 上传。从 v1.4.1 起，发布脚本在独立目录生成与下载名对应的校验文件和清单，保留本地中文文件不变。
+
 下载同一仓库 Releases 中的 `奶油蛙-安装包-版本-构建时间.exe`，从桌面或开始菜单打开「奶油蛙」。程序固定安装到当前用户的 `%LOCALAPPDATA%\Programs\MilkFrog`。应用入口为 `奶油蛙.exe`，登录启动附带 `--at-login`。在 Windows「已安装的应用」里可以找到「奶油蛙」。升级或卸载前先右键退出小蛙。
 
 个人偏好和布局备份保存在 `%LOCALAPPDATA%\MilkFrog\data`。安装时如需继承合并版的偏好，可在「浏览」里选 `%LOCALAPPDATA%\XiaoTaiYangDesktopPet\data`。向导只复制 `frog-settings.json`，已有设置不会被覆盖。旧程序、旧快捷方式和旧布局记录保持原样。开启自启前，如旧版小蛙也设置了自启，先在旧版中关闭。

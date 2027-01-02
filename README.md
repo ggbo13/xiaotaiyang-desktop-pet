@@ -4,7 +4,7 @@
 
 [下载奶油蛙安装包](https://github.com/ggbo13/xiaotaiyang-desktop-pet/releases/latest) · [安装、数据与发布说明](docs/releasing.md)
 
-Windows 10/11 用户下载 `奶油蛙-安装包-版本-构建时间.exe`。双击安装后，从桌面或开始菜单的 **奶油蛙** 直接打开小蛙。安装包未签名，可使用同页的 SHA256 文件核对。
+Windows 10/11 用户选择发布页上的 `奶油蛙-安装包-版本-构建时间.exe`。GitHub 下载时会保存为 `NaiYouWa-Setup-版本-构建时间.exe`。双击安装后，从桌面或开始菜单的 **奶油蛙** 直接打开小蛙。安装包未签名，可使用同页的 SHA256 文件核对。
 
 程序、桌面快捷方式和卸载入口使用同一只荷叶帽小蛙。首次安装可选择旧版的 `data` 目录导入小蛙偏好，只复制 `frog-settings.json`。已有设置和原文件都保留。
 

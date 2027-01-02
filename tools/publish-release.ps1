@@ -39,6 +39,11 @@ foreach($source in $manifest.SourceFiles){
     if((Get-FileHash -LiteralPath (Join-Path $root $source.Path) -Algorithm SHA256).Hash -ne $source.Sha256){throw "源码已变化，必须重新构建：$($source.Path)"}
     if((Get-FileHash -LiteralPath (Join-Path $snapshot.Path $source.Path) -Algorithm SHA256).Hash -ne $source.Sha256){throw '公开快照与已构建源码不一致，停止发布。'}
 }
+$localFiles=@($installer,$checksum,$ManifestPath)
+$artifacts=$localFiles
+if($frog){
+    $artifacts=@(New-FrogReleaseAssets -ManifestPath $ManifestPath -Destination (Join-Path $work 'upload-assets'))
+}
 if($PrepareOnly){
     return [pscustomobject]@{Prepared=$true;Snapshot=$snapshot.Path;Installer=$installer;Manifest=$ManifestPath;Checksum=$checksum;Tag=$tag;WorkDirectory=$work}
 }
@@ -110,8 +115,9 @@ if($frog){
     $text=@"
 奶油蛙 $tag · Windows 10/11 独立安装版
 
-下载「奶油蛙-安装包」开头的 EXE，安装后双击桌面或开始菜单的「奶油蛙」。安装程序、应用和快捷方式均使用荷叶帽小蛙图标。
+下载「奶油蛙-安装包」开头的 EXE，浏览器保存为 NaiYouWa-Setup 开头的文件。安装后双击桌面或开始菜单的「奶油蛙」。安装程序、应用和快捷方式均使用荷叶帽小蛙图标。
 
+- 下载用的校验文件和清单已对齐实际下载文件名，可直接核对安装包。
 - 程序独立运行，直接打开奶油蛙，可在「设置」中开启登录自启。
 - 支持桌面图标整理和恢复、跨屏散步、贴边停靠、专注倒计时、喝水和起身提醒。
 - 首次安装可选择原有 data 文件夹，只复制 frog-settings.json，已有设置不会被覆盖。旧版程序和文件保留。
@@ -144,16 +150,17 @@ SHA256：$($manifest.InstallerSha256)
 [IO.File]::WriteAllText($notes,$text,(New-Object Text.UTF8Encoding($false)))
 # 先核验草稿中的每个附件，网络中断时保留已上传内容。
 $null=Invoke-ReleaseCommand 'gh' @('release','create',$tag,'--repo',$repo,'--verify-tag','--title',$title,'--notes-file',$notes,'--draft')
-$artifacts=@($installer,$checksum,$ManifestPath)
-foreach($local in $artifacts){
-    $asset=$local+'#'+[IO.Path]::GetFileName($local)
+for($i=0;$i -lt $artifacts.Count;$i++){
+    $asset=$artifacts[$i]+'#'+[IO.Path]::GetFileName($localFiles[$i])
     $null=Invoke-ReleaseCommand 'gh' @('release','upload',$tag,'--repo',$repo,$asset)
 }
 $draft=(Invoke-ReleaseCommand 'gh' @('release','view',$tag,'--repo',$repo,'--json','assets,tagName,isDraft,name')).Text | ConvertFrom-Json
 if(!$draft.isDraft -or $draft.name -ne $title -or $draft.tagName -ne $tag -or $draft.assets.Count -ne $artifacts.Count){throw '草稿名称或附件数量异常，停止发布。'}
-foreach($local in $artifacts){
+for($i=0;$i -lt $artifacts.Count;$i++){
+    $local=$artifacts[$i]
     $item=@($draft.assets | Where-Object {$_.name -eq [IO.Path]::GetFileName($local)})
-    if($item.Count -ne 1 -or $item[0].digest -ne ('sha256:'+(Get-FileHash -LiteralPath $local).Hash)){throw '草稿中的文件名或摘要异常，停止发布。'}
+    if($item.Count -ne 1 -or $item[0].label -ne [IO.Path]::GetFileName($localFiles[$i]) -or
+        $item[0].digest -ne ('sha256:'+(Get-FileHash -LiteralPath $local).Hash)){throw '草稿中的名称、标签或摘要异常，停止发布。'}
 }
 $null=Invoke-ReleaseCommand 'gh' @('release','edit',$tag,'--repo',$repo,'--draft=false')
 $readback=(Invoke-ReleaseCommand 'gh' @('api',"repos/$repo")).Text | ConvertFrom-Json
@@ -162,7 +169,7 @@ $release=(Invoke-ReleaseCommand 'gh' @('release','view',$tag,'--repo',$repo,'--j
 if($readback.private -or $readback.full_name -ne $repo -or $branch.sha -ne $commit -or $release.tagName -ne $tag){throw '远端公开状态、提交或版本回读不一致。'}
 $download=Join-Path $work 'download-verification'
 $null=Invoke-ReleaseCommand 'gh' @('release','download',$tag,'--repo',$repo,'--dir',$download)
-foreach($local in @($installer,$checksum,$ManifestPath)){
+foreach($local in $artifacts){
     $remoteFile=Join-Path $download ([IO.Path]::GetFileName($local))
     if((Get-FileHash -LiteralPath $remoteFile -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $local -Algorithm SHA256).Hash){throw '下载资产与本地 SHA256 不一致。'}
 }
