@@ -29,9 +29,11 @@ jobs:
           & ./tests/interval-reminder-check.ps1
       - name: 构建安装包
         shell: powershell
-        run: '& ./tools/build-installer.ps1'
+        run: |
+          $package = & ./tools/build-installer.ps1
+          & ./tests/frog-package-check.ps1 -ManifestPath $package.ManifestPath
       - uses: actions/upload-artifact@v4
         with:
-          name: XiaoTaiYang-Setup
+          name: MilkFrog-Setup
           path: dist/*
           if-no-files-found: error

@@ -7,6 +7,7 @@ $metadata=Import-PowerShellDataFile (Join-Path $root 'project.psd1')
 if($metadata.Repository -ne 'ggbo13/xiaotaiyang-desktop-pet'){throw '发布目标与已授权仓库不一致。'}
 $repo=$metadata.Repository
 $tag='v'+$metadata.Version
+$frog=$metadata.AppId -eq 'MilkFrog'
 $work=Join-Path $root ('build/publish-'+[datetime]::Now.ToString('yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Path $work | Out-Null
 $snapshot=New-PetPublicSnapshot -ProjectRoot $root -Destination (Join-Path $work 'source')
@@ -23,7 +24,14 @@ if([IO.Path]::GetFileName($manifest.Installer) -ne $manifest.Installer){throw '�
 $checksum=[IO.Path]::ChangeExtension($installer,'sha256')
 if((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $manifest.InstallerSha256){throw '安装包 SHA256 不匹配。'}
 if(-not (Test-Path -LiteralPath $checksum) -or -not ([IO.File]::ReadAllText($checksum).StartsWith($manifest.InstallerSha256))){throw '缺少匹配的校验文件。'}
-$expectedFiles=@(Get-PetPublicFiles -ProjectRoot $root)
+if($frog){
+    $expectedFiles=@(Get-FrogSourceFiles)
+    if($manifest.Installer -ne ('奶油蛙-安装包-{0}-{1}.exe' -f $metadata.Version,$manifest.BuildStamp) -or
+        $manifest.RuntimeFiles.Count -ne 2 -or $manifest.RuntimeFiles.Path -notcontains '奶油蛙.exe' -or
+        $manifest.RuntimeFiles.Path -notcontains 'NSIS-LICENSE.txt'){throw '独立安装包的文件名或程序清单不正确。'}
+}else{
+    $expectedFiles=@(Get-PetPublicFiles -ProjectRoot $root)
+}
 if(@($manifest.SourceFiles).Count -ne $expectedFiles.Count -or @($manifest.SourceFiles.Path | Sort-Object -Unique).Count -ne $expectedFiles.Count){throw '源文件清单不完整或存在重复项。'}
 foreach($source in $manifest.SourceFiles){
     if($source.Path -notin $expectedFiles){throw '源文件清单不完整或包含清单外文件。'}
@@ -94,9 +102,26 @@ if(-not $exists){
 }
 $gitAuth=@('-C',$checkout,'-c','credential.helper=','-c','credential.helper=!gh auth git-credential')
 $null=Invoke-ReleaseCommand 'git' ($gitAuth+@('push','-u','origin','main'))
-$null=Invoke-ReleaseCommand 'git' (@('-C',$checkout)+$identity+@('tag','-a',$tag,'-m',"小太阳桌宠 $tag"))
+$title="$($metadata.Name) $tag"
+$null=Invoke-ReleaseCommand 'git' (@('-C',$checkout)+$identity+@('tag','-a',$tag,'-m',$title))
 $null=Invoke-ReleaseCommand 'git' ($gitAuth+@('push','origin',$tag))
 $notes=Join-Path $work 'release-notes.md'
+if($frog){
+    $text=@"
+奶油蛙 $tag · Windows 10/11 独立安装版
+
+下载「奶油蛙-安装包」开头的 EXE，安装后双击桌面或开始菜单的「奶油蛙」。安装程序、应用和快捷方式均使用荷叶帽小蛙图标。
+
+- 程序独立运行，直接打开奶油蛙，可在「设置」中开启登录自启。
+- 支持桌面图标整理和恢复、跨屏散步、贴边停靠、专注倒计时、喝水和起身提醒。
+- 首次安装可选择原有 data 文件夹，只复制 frog-settings.json，已有设置不会被覆盖。旧版程序和文件保留。
+- 安装包未签名。构建时间为 $($manifest.BuildStamp)（台北时间）。
+
+SHA256
+
+$($manifest.InstallerSha256)
+"@
+}else{
 $text=@"
 小太阳桌宠 $tag，Windows 10/11 当前用户 NSIS 安装版。
 
@@ -115,8 +140,22 @@ $text=@"
 
 SHA256：$($manifest.InstallerSha256)
 "@
+}
 [IO.File]::WriteAllText($notes,$text,(New-Object Text.UTF8Encoding($false)))
-$null=Invoke-ReleaseCommand 'gh' @('release','create',$tag,'--repo',$repo,'--verify-tag','--title',"小太阳桌宠 $tag",'--notes-file',$notes,$installer,$checksum,$ManifestPath)
+# 先核验草稿中的每个附件，网络中断时保留已上传内容。
+$null=Invoke-ReleaseCommand 'gh' @('release','create',$tag,'--repo',$repo,'--verify-tag','--title',$title,'--notes-file',$notes,'--draft')
+$artifacts=@($installer,$checksum,$ManifestPath)
+foreach($local in $artifacts){
+    $asset=$local+'#'+[IO.Path]::GetFileName($local)
+    $null=Invoke-ReleaseCommand 'gh' @('release','upload',$tag,'--repo',$repo,$asset)
+}
+$draft=(Invoke-ReleaseCommand 'gh' @('release','view',$tag,'--repo',$repo,'--json','assets,tagName,isDraft,name')).Text | ConvertFrom-Json
+if(!$draft.isDraft -or $draft.name -ne $title -or $draft.tagName -ne $tag -or $draft.assets.Count -ne $artifacts.Count){throw '草稿名称或附件数量异常，停止发布。'}
+foreach($local in $artifacts){
+    $item=@($draft.assets | Where-Object {$_.name -eq [IO.Path]::GetFileName($local)})
+    if($item.Count -ne 1 -or $item[0].digest -ne ('sha256:'+(Get-FileHash -LiteralPath $local).Hash)){throw '草稿中的文件名或摘要异常，停止发布。'}
+}
+$null=Invoke-ReleaseCommand 'gh' @('release','edit',$tag,'--repo',$repo,'--draft=false')
 $readback=(Invoke-ReleaseCommand 'gh' @('api',"repos/$repo")).Text | ConvertFrom-Json
 $branch=(Invoke-ReleaseCommand 'gh' @('api',"repos/$repo/commits/main")).Text | ConvertFrom-Json
 $release=(Invoke-ReleaseCommand 'gh' @('release','view',$tag,'--repo',$repo,'--json','url,assets,tagName')).Text | ConvertFrom-Json

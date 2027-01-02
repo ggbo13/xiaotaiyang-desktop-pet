@@ -1,10 +1,22 @@
 # 安装、数据与发布
 
+## 奶油蛙独立版（v1.4.0 起）
+
+下载同一仓库 Releases 中的 `奶油蛙-安装包-版本-构建时间.exe`，从桌面或开始菜单打开「奶油蛙」。程序固定安装到当前用户的 `%LOCALAPPDATA%\Programs\MilkFrog`。应用入口为 `奶油蛙.exe`，登录启动附带 `--at-login`。在 Windows「已安装的应用」里可以找到「奶油蛙」。升级或卸载前先右键退出小蛙。
+
+个人偏好和布局备份保存在 `%LOCALAPPDATA%\MilkFrog\data`。安装时如需继承合并版的偏好，可在「浏览」里选 `%LOCALAPPDATA%\XiaoTaiYangDesktopPet\data`。向导只复制 `frog-settings.json`，已有设置不会被覆盖。旧程序、旧快捷方式和旧布局记录保持原样。开启自启前，如旧版小蛙也设置了自启，先在旧版中关闭。
+
+默认构建入口 `tools/build-installer.ps1` 调用 `tools/build-frog.ps1`，只编译奶油蛙模块，直接以 WPF 程序运行。系统图标取自 `FrogArt.cs`，由 `tools/frog-icon.ps1` 渲染为十种尺寸。安装目录包含奶油蛙程序、卸载程序和 NSIS 许可。安装包不携带其他桌宠、个人数据或开发脚本。
+
+用 `tests/frog-check.ps1` 测试小蛙功能，用 `tests/frog-package-check.ps1` 验证独立安装包。后者可接受构建后的 `-ManifestPath`。发布脚本仅将独立版构建所用文件的清单随附件分发。仓库保留旧源码。发布前校验草稿，发布后重新下载三项附件比对 SHA256。
+
+## 合并版安装说明（仅适用于 v1.3.0 及更早版本）
+
 奶油蛙与小太阳可分别启动。安装或升级前请右键退出奶油蛙，并从托盘退出小太阳。安装完成页可直接打开奶油蛙面板。开始菜单中的「奶油蛙」使用同一个安装版启动器的 `--frog` 参数。整理前的布局备份保存在当前数据目录的 `frog-layouts` 内，升级与卸载均保留。
 
 奶油蛙的「开机自启」默认关闭，开启后使用当前用户的「奶油蛙」登录启动项。安装版通过 `--frog-at-login` 启动，源码版使用 `frog.ps1 -AtLogin`。登录时只显示小蛙，不展开面板。卸载仅匹配本安装位置的启动项。置顶、提示音、喝水和起身间隔、手动停靠位置保存在数据目录的 `frog-settings.json`，不保存计时事项。
 
-## 安装与升级
+### 合并版安装与升级
 
 从 [GitHub Releases](https://github.com/ggbo13/xiaotaiyang-desktop-pet/releases/latest) 下载 `XiaoTaiYang-Setup-版本-构建时间.exe`，退出旧桌宠后运行。当前用户安装，无需管理员权限。默认程序目录是 `%LOCALAPPDATA%\Programs\XiaoTaiYangDesktopPet`；从桌面或开始菜单的“小太阳桌宠”启动。
 

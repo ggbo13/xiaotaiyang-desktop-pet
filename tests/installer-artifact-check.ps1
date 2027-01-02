@@ -1,6 +1,9 @@
 ﻿$ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $root=Split-Path $PSScriptRoot -Parent
+if((Import-PowerShellDataFile (Join-Path $root 'project.psd1')).AppId -eq 'MilkFrog'){
+    return & (Join-Path $PSScriptRoot 'frog-package-check.ps1')
+}
 $output=Join-Path ([IO.Path]::GetTempPath()) ('小太阳 安装包验收 '+[guid]::NewGuid().ToString('N'))
 $artifact=& (Join-Path $root 'tools/build-installer.ps1') -OutputDirectory $output
 if(-not (Test-Path -LiteralPath $artifact.InstallerPath)){throw '未生成安装包'}

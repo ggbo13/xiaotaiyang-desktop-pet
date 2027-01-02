@@ -8,6 +8,9 @@ Set-StrictMode -Version Latest
 $root=Split-Path $PSScriptRoot -Parent
 Import-Module (Join-Path $PSScriptRoot 'ReleaseSupport.psm1') -Force
 $metadata=Import-PowerShellDataFile (Join-Path $root 'project.psd1')
+if($metadata.AppId -eq 'MilkFrog'){
+    return & (Join-Path $PSScriptRoot 'build-frog.ps1') @PSBoundParameters
+}
 if($metadata.Version -notmatch '^\d+\.\d+\.\d+$'){throw '版本号必须为数字三段式。'}
 if(-not $BuildStamp){$BuildStamp=[TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([datetime]::UtcNow,'Taipei Standard Time').ToString('yyyyMMdd-HHmmss')}
 $name='XiaoTaiYang-Setup-{0}-{1}' -f $metadata.Version,$BuildStamp
